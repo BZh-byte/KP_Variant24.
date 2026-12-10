@@ -172,3 +172,52 @@ int isDuplicate(const Event *first, const Event *second)
         first->latency == second->latency;
 }
 
+/* Удаляет повторные записи, сохраняя первое вхождение и исходный порядок. */
+int filterDuplicates(Event events[], int count, int *duplicatesRemoved)
+{
+    int i;
+    int j;
+    int uniqueCount = 0;
+
+    if (events == NULL || duplicatesRemoved == NULL || count < 0) {
+        return -1;
+    }
+
+    *duplicatesRemoved = 0;
+    for (i = 0; i < count; i++) {
+        int duplicate = 0;
+        for (j = 0; j < uniqueCount; j++) {
+            if (isDuplicate(&events[i], &events[j])) {
+                duplicate = 1;
+                break;
+            }
+        }
+        if (duplicate) {
+            (*duplicatesRemoved)++;
+        }
+        else {
+            events[uniqueCount++] = events[i];
+        }
+    }
+
+    return uniqueCount;
+}
+
+/* Возвращает разницу времени в минутах с учётом перехода через полночь. */
+int minutesBetween(const Event *first, const Event *last)
+{
+    int start;
+    int finish;
+
+    if (first == NULL || last == NULL) {
+        return 0;
+    }
+
+    start = first->h * 60 + first->m;
+    finish = last->h * 60 + last->m;
+    if (finish < start) {
+        finish += 24 * 60;
+    }
+    return finish - start;
+}
+
