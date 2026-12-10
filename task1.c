@@ -124,3 +124,39 @@ int main(void)
     return 0;
 }
 
+/* Разбирает строку формата HH:MM node sessions latency. */
+int parseEvent(const char *line, Event *event)
+{
+    int fieldsRead;
+    int consumed = 0;
+    const char *tail;
+
+    if (line == NULL || event == NULL) {
+        return 0;
+    }
+
+    fieldsRead = sscanf(line, "%d:%d %d %d %lf %n",
+        &event->h, &event->m, &event->node, &event->sessions,
+        &event->latency, &consumed);
+
+    if (fieldsRead != 5) {
+        return 0;
+    }
+
+    tail = line + consumed;
+    while (*tail != '\0') {
+        if (!isspace((unsigned char)*tail)) {
+            return 0;
+        }
+        tail++;
+    }
+
+    if (event->h < 0 || event->h > 23 ||
+        event->m < 0 || event->m > 59 ||
+        event->node < 0 || event->sessions < 0 || event->latency < 0.0) {
+        return 0;
+    }
+
+    return 1;
+}
+
