@@ -160,3 +160,15 @@ int parseEvent(const char *line, Event *event)
     return 1;
 }
 
+/* Две записи являются дубликатами, если совпадают node, sessions и latency. */
+int isDuplicate(const Event *first, const Event *second)
+{
+    if (first == NULL || second == NULL) {
+        return 0;
+    }
+
+    return first->node == second->node &&
+        first->sessions == second->sessions &&
+        first->latency == second->latency;
+}
+
