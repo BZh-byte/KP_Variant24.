@@ -36,3 +36,91 @@ void printEvent(const Event *event);
 int processBuffer(Event buffer[], int *count, Statistics *stats, const char *archiveName);
 void printStatistics(const Statistics *stats);
 
+int main(void)
+{
+    FILE *input;
+    Event buffer[MAX_EVENTS];
+    int count = 0;
+    char line[LINE_SIZE];
+    Statistics stats = { 0, 0, 0, 0, 0 };
+
+    input = fopen(INPUT_FILE, "r");
+    if (input == NULL) {
+        printf("Не удалось открыть файл %s.\n", INPUT_FILE);
+        printf("Создайте файл и поместите в него сообщения видеоконференций.\n");
+        return 1;
+    }
+
+    /* При каждом запуске создаётся новый архив, чтобы результаты теста не смешивались. */
+    {
+        FILE *archive = fopen(ARCHIVE_FILE, "w");
+        if (archive == NULL) {
+            printf("Не удалось создать файл архива %s.\n", ARCHIVE_FILE);
+            fclose(input);
+            return 1;
+        }
+        fclose(archive);
+    }
+
+    printf("Обработка сообщений сервиса видеоконференций\n\n");
+
+    while (fgets(line, sizeof(line), input) != NULL) {
+        Event event;
+        stats.received++;
+
+        if (parseEvent(line, &event) == 0) {
+            stats.invalid++;
+            printf("Сообщение %d пропущено: неверный формат или значения.\n", stats.received);
+            continue;
+        }
+
+        if (count >= MAX_EVENTS) {
+            /* Защитная обработка: буфер не переполняется даже при ошибке регламента. */
+            if (processBuffer(buffer, &count, &stats, ARCHIVE_FILE) == 0) {
+                fclose(input);
+                return 1;
+            }
+        }
+
+        buffer[count++] = event;
+        printf("Получено: ");
+        printEvent(&event);
+
+        if (shouldArchive(buffer, count, MAX_EVENTS)) {
+            printf("\nРегламент архивации выполнен. Обработка буфера...\n");
+            if (processBuffer(buffer, &count, &stats, ARCHIVE_FILE) == 0) {
+                fclose(input);
+                return 1;
+            }
+        }
+    }
+
+    fclose(input);
+
+    /* Остаток буфера записывается при завершении входного файла. */
+    if (count > 0) {
+        printf("\nОбработка оставшихся записей в конце файла...\n");
+        if (processBuffer(buffer, &count, &stats, ARCHIVE_FILE) == 0) {
+            return 1;
+        }
+    }
+
+    printf("\nСодержимое сформированного архива:\n");
+    {
+        FILE *archive = fopen(ARCHIVE_FILE, "r");
+        Event event;
+        if (archive != NULL) {
+            char archiveLine[LINE_SIZE];
+            while (fgets(archiveLine, sizeof(archiveLine), archive) != NULL) {
+                printf("%s", archiveLine);
+            }
+            fclose(archive);
+        }
+        (void)event;
+    }
+
+    printf("\n");
+    printStatistics(&stats);
+    return 0;
+}
+
