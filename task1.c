@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <math.h>
 
 #define MAX_EVENTS 100
 #define INPUT_FILE "input.txt"
@@ -153,7 +154,8 @@ int parseEvent(const char *line, Event *event)
 
     if (event->h < 0 || event->h > 23 ||
         event->m < 0 || event->m > 59 ||
-        event->node < 0 || event->sessions < 0 || event->latency < 0.0) {
+        event->node < 0 || event->sessions < 0 ||
+        !isfinite(event->latency) || event->latency < 0.0) {
         return 0;
     }
 
@@ -221,3 +223,114 @@ int minutesBetween(const Event *first, const Event *last)
     return finish - start;
 }
 
+/* Архивация выполняется, если истинны минимум два из трёх условий варианта. */
+int shouldArchive(const Event events[], int count, int capacity)
+{
+    int conditions = 0;
+    int timeReached;
+    int countReached;
+    int fillReached;
+
+    if (events == NULL || count <= 0 || capacity <= 0 || count > capacity) {
+        return 0;
+    }
+
+    timeReached = minutesBetween(&events[0], &events[count - 1]) >= 30;
+    countReached = count >= 50;
+    fillReached = count * 100 >= capacity * 70;
+
+    conditions += timeReached;
+    conditions += countReached;
+    conditions += fillReached;
+    return conditions >= 2;
+}
+
+/* Дописывает обработанные записи в текстовый файл архива. */
+int writeArchive(const Event events[], int count, const char *fileName)
+{
+    FILE *file;
+    int i;
+
+    if (events == NULL || fileName == NULL || count < 0) {
+        return 0;
+    }
+
+    file = fopen(fileName, "a");
+    if (file == NULL) {
+        printf("Ошибка открытия файла архива.\n");
+        return 0;
+    }
+
+    for (i = 0; i < count; i++) {
+        if (fprintf(file, "%02d:%02d %d %d %.2f\n",
+            events[i].h, events[i].m, events[i].node,
+            events[i].sessions, events[i].latency) < 0) {
+            fclose(file);
+            return 0;
+        }
+    }
+
+    if (fclose(file) != 0) {
+        return 0;
+    }
+    return 1;
+}
+
+/* Выводит одну запись в формате входного сообщения. */
+void printEvent(const Event *event)
+{
+    if (event == NULL) {
+        return;
+    }
+    printf("%02d:%02d %d %d %.2f\n",
+        event->h, event->m, event->node,
+        event->sessions, event->latency);
+}
+
+/* Удаляет дубликаты, записывает уникальные записи и очищает буфер. */
+int processBuffer(Event buffer[], int *count, Statistics *stats, const char *archiveName)
+{
+    int removed = 0;
+    int uniqueCount;
+
+    if (buffer == NULL || count == NULL || stats == NULL || archiveName == NULL || *count < 0) {
+        return 0;
+    }
+    if (*count == 0) {
+        return 1;
+    }
+
+    uniqueCount = filterDuplicates(buffer, *count, &removed);
+    if (uniqueCount < 0) {
+        return 0;
+    }
+
+    stats->duplicates += removed;
+    if (!writeArchive(buffer, uniqueCount, archiveName)) {
+        return 0;
+    }
+
+    stats->archived += uniqueCount;
+    stats->archive_batches++;
+    printf("Записей до фильтрации: %d\n", *count);
+    printf("Удалено дубликатов: %d\n", removed);
+    printf("Записано в архив: %d\n", uniqueCount);
+
+    *count = 0;
+    return 1;
+}
+
+/* Выводит итоговую статистику обработки входного потока. */
+void printStatistics(const Statistics *stats)
+{
+    if (stats == NULL) {
+        return;
+    }
+
+    printf("ИТОГИ ОБРАБОТКИ\n");
+    printf("Получено сообщений: %d\n", stats->received);
+    printf("Некорректных сообщений: %d\n", stats->invalid);
+    printf("Удалено дубликатов: %d\n", stats->duplicates);
+    printf("Записано в архив: %d\n", stats->archived);
+    printf("Периодов архивации: %d\n", stats->archive_batches);
+}
