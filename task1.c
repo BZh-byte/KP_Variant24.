@@ -4,6 +4,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <math.h>
+#include <locale.h>
 
 #define MAX_EVENTS 100
 #define INPUT_FILE "input.txt"
@@ -39,6 +40,7 @@ void printStatistics(const Statistics *stats);
 
 int main(void)
 {
+    setlocale(LC_ALL, "Russian");
     FILE *input;
     Event buffer[MAX_EVENTS];
     int count = 0;
